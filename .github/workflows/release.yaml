@@ -9,9 +9,10 @@ permissions:
     contents: write
 
 jobs:
-    create-release:
+    create-github-release:
         runs-on: ubuntu-26.04
         steps:
+            - uses: actions/checkout@v7.0.1
             - name: Create GitHub Release
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
