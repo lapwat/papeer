@@ -369,7 +369,8 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 		for _, item := range feed.Items {
 			u, err := url.Parse(item.Link)
 			if err != nil {
-				return []link{}, "", chapter{}, err
+				// skip malformed links instead of aborting the whole scrape
+				continue
 			}
 
 			links = append(links, NewLink(u.String(), item.Title, item.PublishedParsed))
@@ -397,7 +398,8 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 			hrefStr := s.AttrOr("href", "")
 			u, err := url.Parse(hrefStr)
 			if err != nil {
-				log.Fatal(err)
+				// skip malformed links instead of aborting the whole scrape
+				return
 			}
 			href := u.String()
 
