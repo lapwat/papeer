@@ -1,6 +1,12 @@
+name: Release
+
 on:
-    release:
-        types: [created]
+    push:
+        tags:
+            - "v*"
+
+permissions:
+    contents: write
 
 jobs:
     release:
@@ -20,3 +26,4 @@ jobs:
                   github_token: ${{ secrets.GITHUB_TOKEN }}
                   goos: ${{ matrix.goos }}
                   goarch: ${{ matrix.goarch }}
+                  release_name: ${{ github.ref_name }}
