@@ -135,10 +135,16 @@ func fetchHTMLStd(url string) (io.ReadCloser, error) {
 	}
 	req.Header.Set("User-Agent", "papeer")
 
-	client := &http.Client{}
+	// A server that never answers must not hang the scrape forever, and an
+	// error page must not be read as the chapter.
+	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, fmt.Errorf("fetching %s: %s", url, resp.Status)
 	}
 	return resp.Body, nil
 }

@@ -174,8 +174,9 @@ var getCmd = &cobra.Command{
 			newChapter := book.NewChapterFromURL(u, "", configs, 0, func(index int, name string) {})
 			c.AddSubChapter(newChapter)
 		}
-		c.SetName(c.SubChapters()[0].Name())
-		c.SetAuthor(c.SubChapters()[0].Author())
+		name, author := resolveBookNameAuthor(getOpts.name, getOpts.author, c.SubChapters()[0].Name(), c.SubChapters()[0].Author())
+		c.SetName(name)
+		c.SetAuthor(author)
 
 		if getOpts.Format == "md" {
 			filename := book.ToMarkdown(c, getOpts.output)
@@ -263,4 +264,17 @@ var getCmd = &cobra.Command{
 			}
 		}
 	},
+}
+
+// resolveBookNameAuthor applies the --name and --author flags over the
+// scraped page title and byline. An empty flag keeps the scraped value.
+func resolveBookNameAuthor(flagName, flagAuthor, scrapedName, scrapedAuthor string) (string, string) {
+	name, author := scrapedName, scrapedAuthor
+	if flagName != "" {
+		name = flagName
+	}
+	if flagAuthor != "" {
+		author = flagAuthor
+	}
+	return name, author
 }
