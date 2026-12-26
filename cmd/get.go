@@ -172,10 +172,19 @@ var getCmd = &cobra.Command{
 		c := book.NewEmptyChapter()
 		for _, u := range args {
 			newChapter := book.NewChapterFromURL(u, "", configs, 0, func(index int, name string) {})
-			c.AddSubChapter(newChapter)
+			c.AppendSubChapter(newChapter)
 		}
-		name, author := resolveBookNameAuthor(getOpts.name, getOpts.author, c.SubChapters()[0].Name(), c.SubChapters()[0].Author())
+
+		// set name and author
+		name := getOpts.name
+		if name == "" {
+			name = c.SubChapters()[0].Name()
+		}
 		c.SetName(name)
+		author := getOpts.author
+		if author == "" {
+			author = c.SubChapters()[0].Author()
+		}
 		c.SetAuthor(author)
 
 		if getOpts.Format == "md" {
@@ -264,17 +273,4 @@ var getCmd = &cobra.Command{
 			}
 		}
 	},
-}
-
-// resolveBookNameAuthor applies the --name and --author flags over the
-// scraped page title and byline. An empty flag keeps the scraped value.
-func resolveBookNameAuthor(flagName, flagAuthor, scrapedName, scrapedAuthor string) (string, string) {
-	name, author := scrapedName, scrapedAuthor
-	if flagName != "" {
-		name = flagName
-	}
-	if flagAuthor != "" {
-		author = flagAuthor
-	}
-	return name, author
 }

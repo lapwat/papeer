@@ -135,14 +135,12 @@ func fetchHTMLStd(url string) (io.ReadCloser, error) {
 	}
 	req.Header.Set("User-Agent", "papeer")
 
-	// A server that never answers must not hang the scrape forever, and an
-	// error page must not be read as the chapter.
 	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		return nil, fmt.Errorf("fetching %s: %s", url, resp.Status)
 	}
@@ -375,7 +373,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 		for _, item := range feed.Items {
 			u, err := url.Parse(item.Link)
 			if err != nil {
-				fmt.Printf("Error parsing %s: %v\n", item.Link, err)
+				fmt.Printf("parsing %s: %v\n", item.Link, err)
 				continue
 			}
 
@@ -404,7 +402,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 			hrefStr := s.AttrOr("href", "")
 			u, err := url.Parse(hrefStr)
 			if err != nil {
-				fmt.Printf("Error parsing %s: %v\n", hrefStr, err)
+				fmt.Printf("parsing %s: %v\n", hrefStr, err)
 				return
 			}
 			href := u.String()

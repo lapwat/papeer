@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	md "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/PuerkitoBio/goquery"
@@ -196,7 +197,7 @@ func AppendToEpub(e *epub.Epub, c chapter) {
 			req.Header.Set("User-Agent", "papeer")
 
 			// make request
-			client := &http.Client{}
+			client := &http.Client{Timeout: 60 * time.Second}
 			response, err := client.Do(req)
 			if err != nil {
 				log.Fatal(err)

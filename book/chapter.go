@@ -46,6 +46,6 @@ func (c chapter) SubChapters() []chapter {
 	return c.subChapters
 }
 
-func (c *chapter) AddSubChapter(newChapter chapter) {
+func (c *chapter) AppendSubChapter(newChapter chapter) {
 	c.subChapters = append(c.subChapters, newChapter)
 }
