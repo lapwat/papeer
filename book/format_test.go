@@ -3,7 +3,9 @@ package book
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestFilename(t *testing.T) {
@@ -15,6 +17,50 @@ func TestFilename(t *testing.T) {
 		t.Errorf("got %q, wanted %q", got, want)
 	}
 
+}
+
+func TestFilenameSanitizesRemoteTitle(t *testing.T) {
+	cases := map[string]string{
+		`..\..\evil`:          "evil",
+		`a/b\c:d*e?f"g<h>i|j`: "abcdefghij",
+		"  ...hidden...  ":    "hidden",
+		"":                    "untitled",
+		"...":                 "untitled",
+		"CON":                 "CON_",
+		"COM\u00b9":           "COM\u00b9_",
+		"lpt\u00b2.txt":       "lpt\u00b2_.txt",
+		"aux.txt":             "aux_.txt",
+		"title\x00\x1fend":    "titleend",
+	}
+	for in, want := range cases {
+		if got := Filename(in); got != want {
+			t.Errorf("Filename(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// Truncation + trimming must not recreate a reserved name. The
+	// trailing "a" keeps the initial Trim from eating the underscores
+	// before the length cap applies, so truncation really happens:
+	// "CON"+97 underscores (100 bytes) trims back to "CON".
+	if got := Filename("CON" + strings.Repeat("_", 200) + "a"); got != "CON_" {
+		t.Errorf("truncated reserved name = %q, want %q", got, "CON_")
+	}
+	if got := Filename("aux." + strings.Repeat("_", 200) + "a"); got != "aux_" {
+		t.Errorf("truncated reserved name with extension = %q, want %q", got, "aux_")
+	}
+
+	// Defusing a reserved name inserts "_" and can push the result
+	// over the cap; re-truncating must not leave a trailing dot
+	// (invalid on Windows): this 100-byte title would otherwise
+	// become 100 bytes ending in ".".
+	if got, want := Filename("CON."+strings.Repeat("a", 94)+".x"), "CON_."+strings.Repeat("a", 94); got != want {
+		t.Errorf("defused+truncated name = %q (%d bytes), want %q (%d bytes)", got, len(got), want, len(want))
+	}
+
+	long := Filename(strings.Repeat("é", 200))
+	if len(long) > 100 || !utf8.ValidString(long) {
+		t.Errorf("long title not capped to valid UTF-8: %d bytes %q", len(long), long)
+	}
 }
 
 func TestToMarkdownString(t *testing.T) {

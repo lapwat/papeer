@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	md "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/PuerkitoBio/goquery"
@@ -17,13 +18,76 @@ import (
 	"github.com/microcosm-cc/bluemonday"
 )
 
+// Filename turns a (remote, page-controlled) book title into a safe file
+// name in the current directory. Path separators are dropped so a title
+// like `..\..\evil` cannot write outside it on Windows, characters that
+// are illegal in Windows file names and control characters are dropped,
+// leading/trailing dots and underscores are trimmed, Windows reserved
+// device names are defused, and the result is capped well under the
+// 255-byte file name limit. An empty result falls back to "untitled".
 func Filename(name string) string {
-	filename := name
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r == ' ':
+			b.WriteRune('_')
+		case strings.ContainsRune(`/\:*?"<>|`, r):
+			// path separator or Windows-illegal: drop
+		case r < 0x20 || r == 0x7f:
+			// control character: drop
+		default:
+			b.WriteRune(r)
+		}
+	}
 
-	filename = strings.ReplaceAll(filename, " ", "_")
-	filename = strings.ReplaceAll(filename, "/", "")
+	filename := strings.Trim(b.String(), "._")
+	if filename == "" {
+		return "untitled"
+	}
 
-	return filename
+	const maxFilenameBytes = 100
+	truncate := func(s string) string {
+		if len(s) <= maxFilenameBytes {
+			return s
+		}
+		s = s[:maxFilenameBytes]
+		for len(s) > 0 && !utf8.ValidString(s) {
+			s = s[:len(s)-1]
+		}
+		return s
+	}
+
+	filename = strings.Trim(truncate(filename), "._")
+	if filename == "" {
+		return "untitled"
+	}
+
+	// Defuse reserved names last: truncating and trimming above can
+	// recreate one (e.g. "CON" followed by underscores and a letter
+	// truncates and trims back to "CON"). Windows also reserves the
+	// superscript variants COM\u00b9/COM\u00b2/COM\u00b3 and
+	// LPT\u00b9/LPT\u00b2/LPT\u00b3. Inserting "_" can push the result
+	// back over the cap, and re-truncating can expose a trailing dot
+	// or space (invalid on Windows, e.g. "CON."+94 letters+".x"
+	// would end in "."), so trim those and re-check the reserved
+	// name and length until stable. Trailing underscores are kept
+	// here: trimming them would undo the defusing ("CON_" -> "CON").
+	for {
+		base, _, _ := strings.Cut(filename, ".")
+		switch strings.ToUpper(base) {
+		case "CON", "PRN", "AUX", "NUL",
+			"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+			"COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3":
+			filename = base + "_" + filename[len(base):]
+		default:
+			return filename
+		}
+		filename = strings.TrimRight(truncate(filename), ". ")
+		if filename == "" {
+			return "untitled"
+		}
+	}
 }
 
 func ToMarkdownString(c chapter) string {
