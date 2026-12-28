@@ -2,11 +2,49 @@ package book
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	urllib "net/url"
 	"testing"
 )
+
+func TestGetLinksPagination(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<!doctype html><title>Index</title><article><p>Chapter index</p></article>
+<nav><a href="/one">One</a><a href="/two">Two</a></nav>`)
+	}))
+	defer server.Close()
+
+	base, err := urllib.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name          string
+		limit, offset int
+		want          int
+		wantErr       bool
+	}{
+		{"past end", -1, 3, 0, false},
+		{"at end", -1, 2, 0, false},
+		{"large limit", math.MaxInt, 1, 1, false},
+		{"zero limit", 0, 0, 0, false},
+		{"negative offset", -1, -1, 0, true},
+		{"invalid limit", -2, 0, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			links, _, _, err := GetLinks(base, "nav>a", tc.limit, tc.offset, false, false, false)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("GetLinks error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if len(links) != tc.want {
+				t.Fatalf("got %d links, want %d", len(links), tc.want)
+			}
+		})
+	}
+}
 
 // A single malformed href on a scraped page must not abort the whole
 // scrape: GetLinks should skip it and return the valid links.

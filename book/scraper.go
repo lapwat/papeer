@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"net/http"
 	urllib "net/url"
 	"strings"
@@ -361,6 +360,13 @@ func GetPath(elm *goquery.Selection) string {
 }
 
 func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, include, Browser bool) ([]link, string, chapter, error) {
+	if offset < 0 {
+		return nil, "", chapter{}, fmt.Errorf("offset must be non-negative, got %d", offset)
+	}
+	if limit < -1 {
+		return nil, "", chapter{}, fmt.Errorf("limit must be -1 or non-negative, got %d", limit)
+	}
+
 	var links []link
 	var pathMax string
 
@@ -473,12 +479,10 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 		return []link{}, pathMax, chapter{}, fmt.Errorf("no link found for selector: %s", selector)
 	}
 
-	end := len(links)
+	links = links[min(offset, len(links)):]
 	if limit != -1 {
-		end = int(math.Min(float64(limit+offset), float64(len(links))))
+		links = links[:min(limit, len(links))]
 	}
-
-	links = links[offset:end]
 
 	home := NewChapterFromURL(url.String(), "", []*ScrapeConfig{NewScrapeConfig()}, 0, func(index int, name string) {})
 
