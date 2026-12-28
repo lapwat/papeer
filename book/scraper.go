@@ -17,7 +17,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/chromedp/chromedp"
 	colly "github.com/gocolly/colly/v2"
-	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/v2"
 )
 
 type ScrapeConfig struct {
@@ -364,9 +364,20 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 	var links []link
 	var pathMax string
 
-	parser := gofeed.NewParser()
-	feed, err := parser.ParseURL(url.String())
+	req, err := http.NewRequest(http.MethodGet, url.String(), nil)
+	if err != nil {
+		return nil, "", chapter{}, fmt.Errorf("create request %s: %v", url, err)
+	}
+	req.Header.Set("User-Agent", "papeer")
 
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", chapter{}, fmt.Errorf("request %s: %v", url, err)
+	}
+	defer resp.Body.Close()
+
+	feed, err := gofeed.ParseResponse(resp)
 	if err == nil {
 		// RSS feed
 
@@ -377,7 +388,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 				continue
 			}
 
-			links = append(links, NewLink(u.String(), item.Title, item.PublishedParsed))
+			links = append(links, NewLink(u.String(), item.Title, item.Published))
 		}
 
 		pathMax = "RSS"
@@ -410,7 +421,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 			if selectorSet {
 				// if selector is set, we use the selector specified by the user
 				key = selector
-				pathLinks[key] = append(pathLinks[key], NewLink(href, text, &time.Time{}))
+				pathLinks[key] = append(pathLinks[key], NewLink(href, text, time.Time{}))
 				pathCount[key] += 1
 				pathMax = key
 			} else {
@@ -422,7 +433,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 
 				// we count this key if the link text is not empty
 				if text != "" {
-					pathLinks[key] = append(pathLinks[key], NewLink(href, text, &time.Time{}))
+					pathLinks[key] = append(pathLinks[key], NewLink(href, text, time.Time{}))
 					pathCount[key] += len(text)
 
 					if pathCount[key] > pathCount[pathMax] {
@@ -473,7 +484,7 @@ func GetLinks(url *urllib.URL, selector string, limit, offset int, reverse, incl
 
 	// include home page
 	if include {
-		l := NewLink(url.String(), home.Name(), &time.Time{})
+		l := NewLink(url.String(), home.Name(), time.Time{})
 		links = append([]link{l}, links...)
 	}
 
