@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"os"
 	"strings"
@@ -187,35 +186,24 @@ var getCmd = &cobra.Command{
 		}
 		c.SetAuthor(author)
 
+		// --stdout (and json, which always prints) must not write to
+		// the --output path or the title-derived default name and then
+		// remove it: that deletes a pre-existing file of that name.
 		if getOpts.Format == "md" {
-			filename := book.ToMarkdown(c, getOpts.output)
-
 			if getOpts.stdout {
-				bytesRead, err := ioutil.ReadFile(filename)
-				if err != nil {
-					log.Fatal(err)
-				}
-				os.Remove(filename)
-
-				fmt.Println(string(bytesRead))
+				fmt.Println(book.ToMarkdownString(c))
 			} else {
+				filename := book.ToMarkdown(c, getOpts.output)
 				fmt.Printf("Markdown saved to \"%s\"\n", filename)
 			}
 		}
 
 		if getOpts.Format == "json" {
-			filename := book.ToMarkdown(c, getOpts.output)
-
-			bytesRead, err := ioutil.ReadFile(filename)
-			if err != nil {
-				log.Fatal(err)
-			}
-			os.Remove(filename)
-
+			content := book.ToMarkdownString(c)
 			book := make(map[string]interface{})
 			book["name"] = c.Name()
 			book["author"] = c.Author()
-			book["content"] = string(bytesRead)
+			book["content"] = content
 
 			bookJson, err := json.Marshal(book)
 			if err != nil {
@@ -226,49 +214,28 @@ var getCmd = &cobra.Command{
 		}
 
 		if getOpts.Format == "html" {
-			filename := book.ToHtml(c, getOpts.output)
-
 			if getOpts.stdout {
-				bytesRead, err := ioutil.ReadFile(filename)
-				if err != nil {
-					log.Fatal(err)
-				}
-				os.Remove(filename)
-
-				fmt.Println(string(bytesRead))
+				fmt.Println(book.ToHtmlDocumentString(c))
 			} else {
+				filename := book.ToHtml(c, getOpts.output)
 				fmt.Printf("Html saved to \"%s\"\n", filename)
 			}
 		}
 
 		if getOpts.Format == "epub" {
-			filename := book.ToEpub(c, getOpts.output)
-
 			if getOpts.stdout {
-				bytesRead, err := ioutil.ReadFile(filename)
-				if err != nil {
-					log.Fatal(err)
-				}
-				os.Remove(filename)
-
-				fmt.Println(string(bytesRead))
+				os.Stdout.Write(book.ToEpubBytes(c))
 			} else {
+				filename := book.ToEpub(c, getOpts.output)
 				fmt.Printf("Ebook saved to \"%s\"\n", filename)
 			}
 		}
 
 		if getOpts.Format == "mobi" {
-			filename := book.ToMobi(c, getOpts.output)
-
 			if getOpts.stdout {
-				bytesRead, err := ioutil.ReadFile(filename)
-				if err != nil {
-					log.Fatal(err)
-				}
-				os.Remove(filename)
-
-				fmt.Println(string(bytesRead))
+				os.Stdout.Write(book.ToMobiBytes(c))
 			} else {
+				filename := book.ToMobi(c, getOpts.output)
 				fmt.Printf("Ebook saved to \"%s\"\n", filename)
 			}
 		}

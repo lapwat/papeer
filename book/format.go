@@ -102,12 +102,18 @@ func ToHtmlString(c chapter) string {
 	return htmlContent
 }
 
+// ToHtmlDocumentString returns the full HTML document ToHtml writes,
+// without touching the filesystem.
+func ToHtmlDocumentString(c chapter) string {
+	return fmt.Sprintf("<html><head></head><body>%s</body></html>", ToHtmlString(c))
+}
+
 func ToHtml(c chapter, filename string) string {
 	if len(filename) == 0 {
 		filename = fmt.Sprintf("%s.html", Filename(c.Name()))
 	}
 
-	html := fmt.Sprintf("<html><head></head><body>%s</body></html>", ToHtmlString(c))
+	html := ToHtmlDocumentString(c)
 
 	// write to file
 	f, err := os.Create(filename)
@@ -286,4 +292,43 @@ func ToMobi(c chapter, filename string) string {
 	}
 
 	return filename
+}
+
+// renderToTempFile runs a file-writing renderer against a fresh temp
+// file and returns its bytes. Stdout output must go through here (or a
+// string renderer) rather than the user's --output path: writing there
+// and removing the file afterwards deletes a pre-existing file of that
+// name, and the default name is derived from the page title, so it can
+// collide with a file the user already has.
+func renderToTempFile(pattern string, render func(filename string) string) []byte {
+	file, err := os.CreateTemp("", pattern)
+	if err != nil {
+		log.Fatal(err)
+	}
+	filename := file.Name()
+	file.Close()
+	defer os.Remove(filename)
+
+	render(filename)
+
+	bytes, err := os.ReadFile(filename)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return bytes
+}
+
+// ToEpubBytes returns the EPUB ToEpub writes, via a temp file.
+func ToEpubBytes(c chapter) []byte {
+	return renderToTempFile("papeer-*.epub", func(filename string) string {
+		return ToEpub(c, filename)
+	})
+}
+
+// ToMobiBytes returns the MOBI ToMobi writes, via a temp file. The
+// temp name keeps the .mobi suffix ToMobi derives the EPUB name from.
+func ToMobiBytes(c chapter) []byte {
+	return renderToTempFile("papeer-*.mobi", func(filename string) string {
+		return ToMobi(c, filename)
+	})
 }

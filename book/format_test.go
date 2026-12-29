@@ -202,3 +202,28 @@ func TestToMobiFilename(t *testing.T) {
 	}
 
 }
+
+func TestToHtmlDocumentString(t *testing.T) {
+	c := chapter{name: "Title", content: "<p>hi</p>", config: NewScrapeConfig()}
+
+	got := ToHtmlDocumentString(c)
+	want := "<html><head></head><body><h1>Title</h1>\n<p>hi</p></body></html>"
+	if got != want {
+		t.Errorf("got %q, wanted %q", got, want)
+	}
+}
+
+func TestToEpubBytes(t *testing.T) {
+	c := chapter{name: "Title", content: "<p>hi</p>", config: NewScrapeConfig()}
+
+	bytes := ToEpubBytes(c)
+	// EPUB is a zip archive.
+	if len(bytes) < 2 || string(bytes[:2]) != "PK" {
+		t.Errorf("expected EPUB zip bytes, got %d bytes", len(bytes))
+	}
+	// Rendering for stdout must not create the title-derived file.
+	if _, err := os.Stat("Title.epub"); !errors.Is(err, os.ErrNotExist) {
+		os.Remove("Title.epub")
+		t.Errorf("ToEpubBytes created Title.epub in the working directory")
+	}
+}
