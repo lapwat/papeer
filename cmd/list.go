@@ -16,9 +16,7 @@ import (
 )
 
 type ListOptions struct {
-	// url string
-
-	output string
+	format string
 
 	Selector    []string
 	depth       int
@@ -37,13 +35,13 @@ var listOpts *ListOptions
 func init() {
 	listOpts = &ListOptions{}
 
-	listCmd.Flags().StringVarP(&listOpts.output, "output", "o", "table", "file format [table, json]")
+	listCmd.Flags().StringVarP(&listOpts.format, "format", "f", "table", "file format [table, json]")
 
 	// common with get command
 	listCmd.Flags().StringSliceVarP(&listOpts.Selector, "selector", "s", []string{}, "table of contents CSS selector")
 	listCmd.Flags().IntVarP(&listOpts.depth, "depth", "d", 0, "scraping depth")
 	listCmd.Flags().IntVarP(&listOpts.limit, "limit", "l", -1, "limit number of chapters, use with depth/selector")
-	listCmd.Flags().IntVarP(&listOpts.offset, "offset", "", 0, "skip first chapters, use with depth/selector")
+	listCmd.Flags().IntVarP(&listOpts.offset, "offset", "o", 0, "skip first chapters, use with depth/selector")
 	listCmd.Flags().BoolVarP(&listOpts.reverse, "reverse", "r", false, "reverse chapter order")
 	listCmd.Flags().IntVarP(&listOpts.delay, "delay", "", -1, "time in milliseconds to wait before downloading next chapter, use with depth/selector")
 	listCmd.Flags().IntVarP(&listOpts.threads, "threads", "t", -1, "download concurrency, use with depth/selector")
@@ -64,13 +62,13 @@ var listCmd = &cobra.Command{
 			return errors.New("requires an URL argument")
 		}
 
-		// check provided output is in list
-		outputEnum := map[string]bool{
+		// check provided format is in list
+		formatEnum := map[string]bool{
 			"table": true,
 			"json":  true,
 		}
-		if outputEnum[listOpts.output] != true {
-			return fmt.Errorf("invalid output specified: %s", listOpts.output)
+		if formatEnum[listOpts.format] != true {
+			return fmt.Errorf("invalid format specified: %s", listOpts.format)
 		}
 
 		return nil
@@ -98,7 +96,7 @@ var listCmd = &cobra.Command{
 		}
 		pathFormatted := strings.Join(pathArray, ">")
 
-		switch listOpts.output {
+		switch listOpts.format {
 
 		// render as table
 		case "table":
