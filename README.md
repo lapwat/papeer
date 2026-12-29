@@ -123,6 +123,17 @@ papeer list https://12factor.net/ --selector='section.concrete>article>h2>a'
 12  XII. Admin processes    https://12factor.net/admin-processes
 ```
 
+**Preview a range of chapters**
+
+To download chapters III through V from the list above, skip the first two links and keep the next three. Preview the selection with `list` and then pass the same options to `get`:
+
+```sh
+papeer list https://12factor.net/ --selector='section.concrete>article>h2>a' --offset 2 --limit 3
+papeer get https://12factor.net/ --selector='section.concrete>article>h2>a' --offset 2 --limit 3
+```
+
+Use the long form `--offset` in both commands. The short flag `-o` means `--output` for `list` and `--offset` for `get`. Adding `--reverse` reverses the selected range (V, IV, III).
+
 **Scrape the content**
 
 Once you are satisfied with the table of contents listed by the `list` command, you can scrape the content of those pages with the `get` command. You can use the same options that you specified for the `list` command.
