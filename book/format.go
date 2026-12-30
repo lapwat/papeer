@@ -142,15 +142,15 @@ func ToEpub(c chapter, filename string) string {
 
 	// append table of content
 	if len(c.SubChapters()) > 1 {
-		html := "<h1>Table of Contents</h1>"
+		toc := "<h1>Table of Contents</h1>"
 
-		html += "<ol>"
+		toc += "<ol>"
 		for _, sc := range c.SubChapters() {
-			html += fmt.Sprintf("<li>%s</li>", sc.Name())
+			toc += fmt.Sprintf("<li>%s</li>", html.EscapeString(sc.Name()))
 		}
-		html += "</ol>"
+		toc += "</ol>"
 
-		_, err := e.AddSection(html, "Table of Contents", "", "")
+		_, err := e.AddSection(toc, "Table of Contents", "", "")
 		if err != nil {
 			log.Fatal(err)
 		}
