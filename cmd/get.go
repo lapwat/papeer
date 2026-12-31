@@ -59,7 +59,7 @@ func init() {
 	getCmd.Flags().IntVarP(&getOpts.offset, "offset", "o", 0, "skip first chapters, use with depth/selector")
 	getCmd.Flags().BoolVarP(&getOpts.reverse, "reverse", "r", false, "reverse chapter order")
 	getCmd.Flags().IntVarP(&getOpts.delay, "delay", "", -1, "time in milliseconds to wait before downloading next chapter, use with depth/selector")
-	getCmd.Flags().IntVarP(&getOpts.threads, "threads", "t", -1, "download concurrency, use with depth/selector")
+	getCmd.Flags().IntVarP(&getOpts.threads, "threads", "t", -1, "download concurrency with depth/selector (positive integer or -1 for all links)")
 	getCmd.Flags().BoolVarP(&getOpts.include, "include", "i", false, "include URL as first chapter, use with depth/selector")
 	getCmd.Flags().BoolVarP(&getOpts.useLinkName, "use-link-name", "", false, "use link name for chapter title")
 	getCmd.Flags().BoolVarP(&getOpts.browser, "browser", "b", false, "use headless browser to load pages")
@@ -86,6 +86,10 @@ var getCmd = &cobra.Command{
 		}
 		if formatEnum[getOpts.Format] != true {
 			return fmt.Errorf("invalid format specified: %s", getOpts.Format)
+		}
+
+		if getOpts.threads < -1 || getOpts.threads == 0 {
+			return fmt.Errorf("--threads must be -1 or a positive integer, got %d", getOpts.threads)
 		}
 
 		// add .mobi to filename if not specified

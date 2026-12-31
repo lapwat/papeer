@@ -89,7 +89,7 @@ You can chain URLs.
 -r, --reverse            reverse chapter order
 -s, --selector strings   table of contents CSS selector
     --stdout             print to standard output
--t, --threads int        download concurrency, use with depth/selector (default -1)
+-t, --threads int        download concurrency with depth/selector (positive integer or -1 for all links) (default -1)
     --use-link-name      use link name for chapter title
 ```
 
@@ -176,9 +176,9 @@ Using this option will include all intermediary levels into the book.
 
 **`delay` `threads`**
 
-By default, it will grab all the pages asynchronously.
-
-Use those options to tweak the synchronicity of scrape requests.
+By default, `papeer get` downloads all links on a page concurrently (`--threads -1`).
+Use a positive number such as `--threads 4` to limit concurrent downloads per page.
+Use `--delay` on its own to wait between downloads.
 
 **`browser`**
 
