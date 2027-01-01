@@ -1,13 +1,16 @@
 package book
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"io"
 	"log"
 	"net/http"
+	urllib "net/url"
 	"os"
 	"os/exec"
+	"path"
 	"strings"
 	"time"
 
@@ -156,7 +159,15 @@ func ToEpub(c chapter, filename string) string {
 		}
 	}
 
-	AppendToEpub(e, c)
+	// go-epub only records image source paths and reads them back at
+	// Write time, so downloaded temp files must live until then.
+	var tempImages []string
+	appendToEpub(e, c, &tempImages)
+	defer func() {
+		for _, name := range tempImages {
+			os.Remove(name)
+		}
+	}()
 
 	err = e.Write(filename)
 	if err != nil {
@@ -167,6 +178,11 @@ func ToEpub(c chapter, filename string) string {
 }
 
 func AppendToEpub(e *epub.Epub, c chapter) {
+	var tempImages []string
+	appendToEpub(e, c, &tempImages)
+}
+
+func appendToEpub(e *epub.Epub, c chapter, tempImages *[]string) {
 	content := ""
 	p := bluemonday.UGCPolicy()
 	safeHTML := p.Sanitize(c.Content())
@@ -184,52 +200,63 @@ func AppendToEpub(e *epub.Epub, c chapter) {
 			log.Fatal(err)
 		}
 
-		// download images and replace src in img tags of content
+		// Download images and replace src in img tags of content. A single
+		// broken image (relative src the readability pass left behind, a
+		// 404, an unreachable host, a signed URL) must not lose the whole
+		// book, so failures skip that image instead of aborting. The full
+		// src, query included, is fetched: stripping the query breaks
+		// signed URLs and left a dangling "?token=..." on the rewritten
+		// internal path.
+		changed := false
+		downloaded := map[string]string{}
+		failed := map[string]bool{}
 		doc.Find("img").Each(func(i int, s *goquery.Selection) {
 			src, _ := s.Attr("src")
-			src = strings.Split(src, "?")[0] // remove query part
-
-			// prepare request
-			req, err := http.NewRequest("GET", src, nil)
-			if err != nil {
-				log.Fatal(err)
-			}
-			req.Header.Set("User-Agent", "papeer")
-
-			// make request
-			client := &http.Client{Timeout: 60 * time.Second}
-			response, err := client.Do(req)
-			if err != nil {
-				log.Fatal(err)
-			}
-			defer response.Body.Close()
-
-			// create temp file
-			file, err := os.CreateTemp("", "papeer-image*.jpg") // works for jpg and png
-			if err != nil {
-				log.Fatal(err)
-			}
-			defer file.Close()
-
-			// store image in temp file
-			_, err = io.Copy(file, response.Body)
-			if err != nil {
-				log.Fatalln(err)
+			src = strings.TrimSpace(src)
+			if src == "" || strings.HasPrefix(src, "data:") {
+				return
 			}
 
-			imagePath, _ := e.AddImage(file.Name(), "")
+			imagePath, ok := downloaded[src]
+			if !ok && !failed[src] {
+				var err error
+				var tempImage string
+				imagePath, tempImage, err = downloadEpubImage(e, c.URL(), src)
+				if tempImage != "" {
+					*tempImages = append(*tempImages, tempImage)
+				}
+				if err != nil {
+					log.Printf("skipping image %s: %v", redactedImageURL(src), err)
+					failed[src] = true
+				} else {
+					downloaded[src] = imagePath
+					ok = true
+				}
+			}
+			if !ok {
+				s.Remove()
+				changed = true
+				return
+			}
 
 			// Remove or fix invalid width/height attributes
 			s.RemoveAttr("width")
 			s.RemoveAttr("height")
-
-			if c.config.ImagesOnly {
-				imageTag, _ := goquery.OuterHtml(s)
-				content += strings.ReplaceAll(imageTag, src, imagePath)
-			} else {
-				content = strings.ReplaceAll(content, src, imagePath)
-			}
+			s.SetAttr("src", imagePath)
+			changed = true
 		})
+
+		if c.config.ImagesOnly {
+			content = ""
+			doc.Find("img").Each(func(i int, s *goquery.Selection) {
+				imageTag, _ := goquery.OuterHtml(s)
+				content += imageTag
+			})
+		} else if changed {
+			if body, err := doc.Find("body").Html(); err == nil {
+				content = body
+			}
+		}
 
 		htmlContent := ""
 		// add title only if ImagesOnly = false
@@ -255,8 +282,126 @@ func AppendToEpub(e *epub.Epub, c chapter) {
 
 	// subchapters content
 	for _, sc := range c.SubChapters() {
-		AppendToEpub(e, sc)
+		appendToEpub(e, sc, tempImages)
 	}
+}
+
+// maxEpubImageBytes bounds a single downloaded image so a hostile or
+// misconfigured server cannot fill the disk through an <img> tag.
+const maxEpubImageBytes = 32 << 20
+
+// downloadEpubImage fetches src (resolved against the chapter URL when
+// relative) and embeds it in the epub, returning the internal path and the
+// temp file backing it. The caller owns the temp file and must keep it
+// until the epub has been written.
+func downloadEpubImage(e *epub.Epub, chapterURL, src string) (string, string, error) {
+	u, err := urllib.Parse(src)
+	if err != nil {
+		return "", "", redactedURLError(err)
+	}
+	if !u.IsAbs() {
+		base, err := urllib.Parse(chapterURL)
+		if err != nil {
+			return "", "", redactedURLError(err)
+		}
+		u = base.ResolveReference(u)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", "", fmt.Errorf("unsupported image URL scheme %q", u.Scheme)
+	}
+
+	req, err := http.NewRequest("GET", u.String(), nil)
+	if err != nil {
+		return "", "", redactedURLError(err)
+	}
+	req.Header.Set("User-Agent", "papeer")
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	response, err := client.Do(req)
+	if err != nil {
+		return "", "", redactedURLError(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("fetching image: %s", response.Status)
+	}
+
+	file, err := os.CreateTemp("", "papeer-image*"+epubImageExt(u, response.Header.Get("Content-Type")))
+	if err != nil {
+		return "", "", redactedURLError(err)
+	}
+
+	written, err := io.Copy(file, io.LimitReader(response.Body, maxEpubImageBytes+1))
+	if err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return "", "", redactedURLError(err)
+	}
+	if written > maxEpubImageBytes {
+		file.Close()
+		os.Remove(file.Name())
+		return "", "", fmt.Errorf("image larger than %d bytes", maxEpubImageBytes)
+	}
+	// Close before the epub writer reads the file back (required on Windows).
+	if err := file.Close(); err != nil {
+		os.Remove(file.Name())
+		return "", "", redactedURLError(err)
+	}
+
+	imagePath, err := e.AddImage(file.Name(), "")
+	if err != nil {
+		os.Remove(file.Name())
+		return "", "", redactedURLError(err)
+	}
+	return imagePath, file.Name(), nil
+}
+
+// redactedImageURL drops the query and fragment for logging: signed image
+// URLs carry credentials there.
+func redactedImageURL(src string) string {
+	u, err := urllib.Parse(src)
+	if err != nil {
+		return "<unparseable image URL>"
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.Redacted()
+}
+
+// redactedURLError strips the query (and any password) from a *url.Error's
+// URL: its Error() embeds the full URL, so returning it raw would leak a
+// signed image URL's token into the caller's log even though the logged
+// src is already redacted. Other errors pass through unchanged.
+func redactedURLError(err error) error {
+	var urlErr *urllib.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+	redacted := *urlErr
+	redacted.URL = redactedImageURL(urlErr.URL)
+	return &redacted
+}
+
+func epubImageExt(u *urllib.URL, contentType string) string {
+	switch strings.TrimSpace(strings.Split(contentType, ";")[0]) {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/svg+xml":
+		return ".svg"
+	case "image/avif":
+		return ".avif"
+	}
+	switch ext := strings.ToLower(path.Ext(u.Path)); ext {
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".avif":
+		return ext
+	}
+	return ".jpg"
 }
 
 func ToMobi(c chapter, filename string) string {
